@@ -140,7 +140,25 @@ import traceback
 from typing import Dict, List, Optional, Any
 from telebot import util
 
+def acc_ctx(login=None, email=None, task=None, forwhy=None, coding=None, task_id=None):
+    """Единый блок идентификации аккаунта/выдачи для асинхронных сообщений."""
+    if task:
+        login   = login   or task.get("login")
+        email   = email   or task.get("email")
+        forwhy  = forwhy  or task.get("forwhy")
+        coding  = coding  or task.get("coding")
+        task_id = task_id or task.get("task_id")
 
+    if login and not email:
+        email = (bot.accs.get(login, {}) or {}).get("Почта", "")
+
+    lines = []
+    if login:   lines.append(f"🎮 Аккаунт: {login}")
+    if email:   lines.append(f"📧 Почта: {email}")
+    if forwhy and forwhy != "Unknown": lines.append(f"👤 Клиент: {forwhy}")
+    if coding:  lines.append(f"🔑 Код консоли: {coding}")
+    if task_id: lines.append(f"🆔 Заявка: {task_id}")
+    return "\n".join(lines) if lines else "🎮 Аккаунт: не определён"
 
 def escape_md_v2(text):
     """Экранирует все спецсимволы для безопасной отправки в Telegram MarkdownV2"""
@@ -2160,12 +2178,13 @@ class Bot:
                 
                 status_result = api.get_nintendo_status(task_id)
                 if status_result["status"] == "error":
+                    ctx = acc_ctx(task=task, task_id=task_id)
                     error_code = status_result.get("error_code", "UnknownError")
                     api_message = status_result.get("message", "Неизвестная ошибка")
                     report_lines.append(
-                        f"🔴 Задача `{task_id}` ({login_name}) для {forwhy}: "
-                        f"Ошибка API - [{error_code}] {api_message}"
-                    )
+    f"🔴 Задача `{task_id}` ({login_name}) для {forwhy}: "
+    f"Ошибка API - [{error_code}] {api_message}"
+)
                     dg.append(key)
                     ACTIVATION_CHECKS_TOTAL.labels(final_status='api_error').inc()
                     
@@ -2174,10 +2193,10 @@ class Bot:
                         markupin.add(types.InlineKeyboardButton('Отправить код снова', callback_data=f'givemeyourpussy_{task["login"]}'))
                     
                     bot.my_bot.send_message(
-                        task["user"],
-                        f"❌ Ошибка проверки статуса: {api_message}",
-                        reply_markup=markupin
-                    )
+    task["user"],
+    f"❌ Ошибка проверки статуса: {api_message}\n\n{ctx}",
+    reply_markup=markupin
+)
                     
                     continue
                 
@@ -2192,16 +2211,18 @@ class Bot:
                     safe_user = escape_md_v2(str(task['user']))
                     safe_task_id = escape_md_v2(str(task_id))
                     safe_code = escape_md_v2(str(final_code))
+                    safe_email = escape_md_v2(str(task.get("email") or ""))
+                    safe_coding = escape_md_v2(str(task.get("coding") or ""))
                     
                     message_text = (
-                        f"✅ Успешная активация для [{escape_md_v2(forwhy)}]({forwhy}) по задаче {safe_login}\n"
-                        f"\n"
-                        f"`📨 Введите код на консоли: {safe_code}`\n"
-                        f"\n"
-                        f"`📨 Enter the code on the console: {safe_code}`\n"
-                        f"\n"
-                        f"Dev: {safe_task_id}\n"
-                    )
+    f"✅ Успешная активация для [{escape_md_v2(forwhy)}]({forwhy})\n"
+    f"🎮 Аккаунт: {safe_login}\n"
+    f"📧 Почта: {safe_email}\n"
+    f"🔑 Код консоли: {safe_coding}\n\n"
+    f"`📨 Введите код на консоли: {safe_code}`\n\n"
+    f"`📨 Enter the code on the console: {safe_code}`\n\n"
+    f"Dev: {safe_task_id}\n"
+)
                     
                     try:
                         bot.my_bot.send_message(task["user"], message_text, parse_mode="MarkdownV2")
@@ -2273,7 +2294,7 @@ class Bot:
                             f"Статус: {safe_txt_status}\n"
                             f"Детали: `{safe_ext_status}`"
                         )
-                    
+                    prv += "\n\n" + escape_md_v2(acc_ctx(task=task, task_id=task_id))
                     try:
                         bot.my_bot.send_message(
                             task["user"],
@@ -2297,8 +2318,12 @@ class Bot:
             
             except Exception as e:
                 error_trace = traceback.format_exc()
+                ctx = acc_ctx(task=bot.maks_tek.get(key, {}), task_id=key)
                 report_lines.append(f"⚠️ Задача `{key}`: Исключение - {str(e)}")
-                bot.my_bot.send_message(for_reports, f"🚨 Критическая ошибка в check_maks_tek для {key}:\n{error_trace}")
+                bot.my_bot.send_message(
+        for_reports,
+        f"🚨 Критическая ошибка в check_maks_tek\n{ctx}\n\n{error_trace}"
+    )
         
         for key in dg:
             bot.maks_tek.pop(key)
@@ -3785,20 +3810,29 @@ def get_text_messages(message):
                         "user": str(message.from_user.id),
                         "status": "start",
                         "login": login,
+                         "email": mail,
                         "forwhy": forwhy,
-                        "coding": code.upper()
+                        "coding": code.upper(),
+                        "created": time.time(),
                     }
                     bot.little_save_data()
-                    bot.my_bot.send_message(message.from_user.id, f"⏳ Выдача {login}\n2️⃣ Операция в процессе")
-                    bot.my_bot.send_message(message.from_user.id, "✅ Запрос принят. Ожидайте результат проверки...")
-                    bot.my_bot.send_message(for_reports, "✅ Запрос принят. Ожидайте результат проверки...")
+                    bot.my_bot.send_message(
+    message.from_user.id,
+    f"⏳ Выдача: операция в процессе\n\n"
+    f"{acc_ctx(login=login, email=mail, forwhy=forwhy, coding=code.upper(), task_id=task_id)}"
+)
+                    bot.my_bot.send_message(
+    for_reports,
+    f"⏳ Выдача: операция в процессе\n\n"
+    f"{acc_ctx(login=login, email=mail, forwhy=forwhy, coding=code.upper(), task_id=task_id)}"
+)
                 
                 elif code_result["status"] == "busy":
                     prv = (
-                        f"⏸️ Аккаунт `{login}` сейчас занят другой операцией.\n"
-                        f"Подождите 10–30 секунд и попробуйте снова.\n"
-                        f"Если повторится — передайте задачу оператору."
-                    )
+    f"⏸️ Аккаунт сейчас занят другой операцией.\n"
+    f"Подождите 10–30 секунд и попробуйте снова.\n\n"
+    f"{acc_ctx(login=login, email=mail, forwhy=forwhy, coding=code.upper())}"
+)
                     bot.my_bot.send_message(message.from_user.id, escape_md_v2(prv), parse_mode="MarkdownV2")
                     bot.my_bot.send_message(for_reports, escape_md_v2(prv), parse_mode="MarkdownV2")
                 
@@ -3851,6 +3885,8 @@ def get_text_messages(message):
                     else:
                         prv = f"❌ Ошибка при создании заявки: {api_message}"
                     
+                    prv += "\n\n" + acc_ctx(login=login, email=mail, forwhy=forwhy, coding=code.upper())
+
                     bot.my_bot.send_message(message.from_user.id, escape_md_v2(prv), parse_mode="MarkdownV2")
                     bot.my_bot.send_message(for_reports, escape_md_v2(prv), parse_mode="MarkdownV2")
 
