@@ -611,17 +611,33 @@ class CyndykShopAPI:
             )
         
         except requests.exceptions.Timeout:
-            return self._status_error(
-                "Сервер AMS не ответил вовремя. Повторите запрос позже.",
-                error_code="Timeout",
-                retryable=True,
-            )
+            return {
+                        "status": "pending",
+                        "task_status": task_status,
+                        "final_code": None,
+                        "message": f"Заявка {status_text}, ожидаем результата (Timeout)",
+                        "error_code": None,
+                        "data": data,
+                    }
+           # return self._status_error(
+           #     "Сервер AMS не ответил вовремя. Повторите запрос позже.",
+           #     error_code="Timeout",
+          #      retryable=True,
+           # )
         except requests.exceptions.ConnectionError:
-            return self._status_error(
-                "Не удалось подключиться к серверу AMS",
-                error_code="ConnectionError",
-                retryable=True,
-            )
+          #  return self._status_error(
+           #     "Не удалось подключиться к серверу AMS",
+           #     error_code="ConnectionError",
+          #      retryable=True,
+         #   )
+            return {
+                        "status": "pending",
+                        "task_status": task_status,
+                        "final_code": None,
+                        "message": f"Заявка {status_text}, ожидаем результата (ConnectionError)",
+                        "error_code": None,
+                        "data": data,
+                    }
         except Exception as e:
             return self._status_error(
                 f"Непредвиденная ошибка: {str(e)}",
