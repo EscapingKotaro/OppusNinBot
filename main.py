@@ -2143,7 +2143,8 @@ class Bot:
             "game": game_query,
             "onlyPrem": only_prem,
             "isDeleted": is_deleted,
-            "isLocked": True
+            "isLocked": True,
+            "limit": 500
         }
         if max_games!=-1:
             data["maxGames"]=max_games
