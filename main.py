@@ -4064,8 +4064,8 @@ def callback_message(callback):
         if str(callback.from_user.id) in bad_boys and str(callback.from_user.id) not in bot.cool_boys or str(callback.from_user.id) not in bot.ids:
             bot.my_bot.send_message(callback.from_user.id,'Я тебя целенаправленно игнорю')
 
-        elif bot.is_night_time() and str(callback.from_user.id) not in bot.cool_boys:
-            bot.my_bot.send_message(callback.from_user.id,'Я сплю, потому что ты недостаточно хорош, чтобы я тебе отвечал')
+     #   elif bot.is_night_time() and str(callback.from_user.id) not in bot.cool_boys:
+      #      bot.my_bot.send_message(callback.from_user.id,'Я сплю, потому что ты недостаточно хорош, чтобы я тебе отвечал')
         elif comm=='vhod':
             vhods=bot.mega_kost.get(callback.from_user.id,['',0])
             if vhods[0]==login and time.time()-vhods[1]<80:
