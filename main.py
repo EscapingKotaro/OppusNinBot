@@ -2066,9 +2066,14 @@ class Bot:
             self.my_bot.send_message(message.from_user.id,'Введите имя нового администратора. Например, 👤 Николай (@tg_kolya)')
 
     def draw_page(self, arro, start, dlen, user):
+        user_id = str(user)
+        # 🔥 Берём кеш конкретного юзера
+        user_cache = bot.nintendo_cache.get(user_id, {})
+
         ind = 0
-        skp=0
-        skpt=""
+        skp = 0
+        skpt = ""
+
         if len(arro) < start:
             bot.my_bot.send_message(user, "--- Это всё! ---")
             return
@@ -2080,25 +2085,31 @@ class Bot:
 
         for a in arro2:
             ind += 1
+
+            # 🔥 Защита: если аккаунта нет в кеше юзера (например, кеш очистили), скипаем
+            acc = user_cache.get(a[1])
+            if not acc:
+                skp += 1
+                skpt += f"{a[1]} (нет в кеше)\n"
+                continue
+
             if ind > dlen:
-                if skp>0:
-                    txt=f"Пропущено аккаунтов по которым нет информации в базе: {skp}\n{skpt}"
+                if skp > 0:
+                    txt = f"Пропущено аккаунтов по которым нет информации в базе: {skp}\n{skpt}"
                     bot.my_bot.send_message(user, txt)
                 sts = f"Найдено еще {len(arro2)-dlen} аккаунтов. Продолжить?"
                 markupin = types.InlineKeyboardMarkup()
-                markupin.add(types.InlineKeyboardButton('Продолжить', callback_data='pagisosi_'+str(user)))
+                markupin.add(types.InlineKeyboardButton('Продолжить', callback_data='pagisosi_'+user_id))
                 if (len(arro2)-dlen) > 20:
-                    markupin.add(types.InlineKeyboardButton('Показать всё', callback_data='pagisosimnogo_'+str(user)))
-                markupin.add(types.InlineKeyboardButton('Отмена', callback_data='pagidie_'+str(user)))
-                self.page[str(user)] = start + dlen
+                    markupin.add(types.InlineKeyboardButton('Показать всё', callback_data='pagisosimnogo_'+user_id))
+                markupin.add(types.InlineKeyboardButton('Отмена', callback_data='pagidie_'+user_id))
+                self.page[user_id] = start + dlen
                 bot.my_bot.send_message(user, sts, reply_markup=markupin)
                 break
 
             try:
-                acc = bot.nintendo_cache[a[1]]
                 usage_counts = acc.get('api_usage_counts', {})
                 total = usage_counts.get('total', 0)
-                aa = total
                 b = total
 
                 #####
@@ -2120,14 +2131,13 @@ class Bot:
                         c = ams_acc.get('loginsTotal', "?")
                         last_login = ams_acc.get('lastLogins', '-')
                 else:
-                    # 🔥 Fallback: ищем во внешней базе AMS по почте
+                    # Fallback: ищем во внешней базе AMS по почте
                     try:
                         ams_acc = self.ams.get_account_id_by_email(acc["Почта"])
                         if ams_acc and ams_acc.get("ok"):
                             b = ams_acc.get('logins30d', "?")
                             c = ams_acc.get('loginsTotal', "?")
                             last_login = ams_acc.get('lastLogins', '-')
-                            # Помечаем что нашли во внешней базе
                             login = f"[AMS] {acc['Почта']}"
                         else:
                             bot.my_bot.send_message(for_reports, f"AMS fallback: не найден {acc['Почта']}")
@@ -2136,30 +2146,28 @@ class Bot:
                 #####
 
                 txt2 = f'{login} - {acc["Почта"]} ({b}/{c})\n\n' + a[0]
-
                 txt2 += bot.check_date(acc['Дополнительно'].lower())
 
                 if 'основа' in acc['Дополнительно'].lower():
                     txt2 = '⚠️ ' + txt2
 
-
-                if login and b!="?":
+                if login and b != "?":
                     markupin = types.InlineKeyboardMarkup()
-                    markupin.add(types.InlineKeyboardButton('Инфо', callback_data='info_'+login+str('_')+str(user)))
+                    markupin.add(types.InlineKeyboardButton('Инфо', callback_data='info_'+login+'_'+user_id))
                     bot.my_bot.send_message(user, txt2, reply_markup=markupin)
                     if dlen > 20:
                         time.sleep(random.randint(3, 8)/10)
-
                 else:
-                    bot.my_bot.send_message(for_reports, f"Скип пустого {login} {ams_acc} {acc}\n{txt2}")
-                    skp+=1
-                    skpt+=f"{acc['Почта']}\n"
+                    bot.my_bot.send_message(for_reports, f"Скип пустого {login} {acc.get('Почта')}\n{txt2}")
+                    skp += 1
+                    skpt += f"{acc['Почта']}\n"  # 🔥 Одинарные кавычки внутри f-строки!
             except Exception as e:
-                bot.my_bot.send_message(for_reports,f"Скип с ошибкой {traceback.format_exc()}")
+                bot.my_bot.send_message(for_reports, f"Скип с ошибкой {traceback.format_exc()}")
                 bot.imt(user, str(traceback.format_exc()))
+
         if ind <= dlen:
-            if skp>0:
-                txt=f"Пропущено аккаунтов по которым нет информации в базе: {skp}\n{skpt}"
+            if skp > 0:
+                txt = f"Пропущено аккаунтов по которым нет информации в базе: {skp}\n{skpt}"
                 bot.my_bot.send_message(user, txt)
             bot.my_bot.send_message(user, "--- Это всё! ---")
 
@@ -3143,8 +3151,15 @@ def get_text_messages(message):
             elif bot.users.get(str(message.from_user.id), {'route': ''})['route'] == 'find_game':
                 bot.users.get(str(message.from_user.id), {'route': ''})['route'] = ''
                 txt = message.text
+                user_id = str(message.from_user.id)
                 arro = []
-                
+
+                # 🔥 Инициализируем глобальный словарь кешей и очищаем ТОЛЬКО кеш текущего юзера
+                if not hasattr(bot, 'nintendo_cache') or not isinstance(bot.nintendo_cache, dict):
+                    bot.nintendo_cache = {}
+                bot.nintendo_cache[user_id] = {}
+                user_cache = bot.nintendo_cache[user_id]
+
                 # Отдельная ветка для ". основа"
                 if ". основа" in txt:
                     response = bot.search_nintendo_accounts("", only_prem=True, is_deleted=False)
@@ -3153,7 +3168,7 @@ def get_text_messages(message):
                             acc_id = item.get("id")
                             games_list = [g.get("title", "") for g in item.get("gameList", [])]
                             games_text = "\n".join(games_list)
-                            bot.nintendo_cache[acc_id] = {
+                            user_cache[acc_id] = {
                                 "Данные": item.get("email", ""),
                                 "Почта": item.get("email", ""),
                                 "Имя": item.get("name", ""),
@@ -3171,8 +3186,8 @@ def get_text_messages(message):
                     solo = False
                     duo = False
                     hteg = ""
-                    max_games=-1
-                    
+                    max_games = -1
+
                     if 'основа' in txt:
                         ind = txt.find("основа")
                         txt = txt[:ind] + txt[ind+6:]
@@ -3181,7 +3196,7 @@ def get_text_messages(message):
                         ind = txt.find("сольник")
                         txt = txt[:ind] + txt[ind+7:]
                         solo = True
-                        max_games=5
+                        max_games = 5
                     if 'сольнтк' in txt:
                         ind = txt.find("сольнтк")
                         txt = txt[:ind] + txt[ind+7:]
@@ -3193,29 +3208,22 @@ def get_text_messages(message):
                     for ttytxt in txt.split():
                         if "#" in ttytxt:
                             hteg = ttytxt
-                    
+
                     txt = txt.lower()
                     txt = txt.replace("\n", ",")
                     txt = txt.split(',')
-                    
-                    # Очищаем текст
+
                     txt3 = []
                     for t in txt:
-                        txt2 = t
-                      #  for su in t:
-                       #     if su in '1234567890qwertyuiopasdfghjklzxcvbnm+':
-                       #         txt2 += su
-                        if len(txt2) > 1:
-                            txt3.append(txt2)
-                    
+                        if len(t) > 1:
+                            txt3.append(t)
                     txt = txt3.copy()
-                    
-                    # Поиск через API для каждого слова
+
                     all_results = {}
                     matched_words = {}
-                    
+
                     for word in txt:
-                        response = bot.search_nintendo_accounts(word, only_prem=main, is_deleted=False, max_games = max_games)
+                        response = bot.search_nintendo_accounts(word, only_prem=main, is_deleted=False, max_games=max_games)
                         if response.get("ok"):
                             for item in response.get("items", []):
                                 acc_id = item.get("id")
@@ -3223,34 +3231,28 @@ def get_text_messages(message):
                                     all_results[acc_id] = item
                                     matched_words[acc_id] = set()
                                 matched_words[acc_id].add(word)
-                    
-                    # Фильтрация по логике AND/duo
+
                     filtered_results = []
                     for acc_id, item in all_results.items():
-                        # Проверка совпадения слов
                         if duo:
                             if len(matched_words[acc_id]) < 2:
                                 continue
                         else:
                             if len(matched_words[acc_id]) != len(txt):
                                 continue
-                        
-                        # Проверка фильтров
-                     #   if solo and item.get("isPrimary"):
-                      #      continue
+
                         if hteg and hteg not in str(item.get("name", "")):
                             continue
-                        
+
                         filtered_results.append(item)
-                    
-                    # Сохраняем в кеш и формируем arro
-                    bot.nintendo_cache = {}
+
+                    # Сохраняем в кеш ТЕКУЩЕГО юзера и формируем arro
                     for item in filtered_results:
                         acc_id = item.get("id")
                         games_list = [g.get("title", "") for g in item.get("gameList", [])]
                         games_text = "\n".join(games_list)
-                        
-                        bot.nintendo_cache[acc_id] = {
+
+                        user_cache[acc_id] = {
                             "Данные": item.get("email", ""),
                             "Почта": item.get("email", ""),
                             "Имя": item.get("name", ""),
@@ -3262,19 +3264,17 @@ def get_text_messages(message):
                             "isDeleted": item.get("isDeleted", False)
                         }
                         arro.append([games_text, acc_id])
-                    
-                    # Сортировка по количеству входов
-                    arro.sort(key=lambda x: bot.nintendo_cache[x[1]].get("api_usage_counts", {}).get("total", 0))
-                
+
+                    # Сортировка по количеству входов (берём из кеша юзера)
+                    arro.sort(key=lambda x: user_cache.get(x[1], {}).get("api_usage_counts", {}).get("total", 0))
+
                 if len(arro) == 0:
-                    txt2 = 'Игра не найдена'
-                    bot.my_bot.send_message(message.from_user.id, txt2)
+                    bot.my_bot.send_message(message.from_user.id, 'Игра не найдена')
                 else:
-                    txt2 = f'Игра найдена на следующих аккаунтах ({len(arro)}):\n'
-                    bot.my_bot.send_message(message.from_user.id, txt2)
-                    
-                    bot.pagination[str(message.from_user.id)] = arro
-                    bot.page[str(message.from_user.id)] = 10
+                    bot.my_bot.send_message(message.from_user.id, f'Игра найдена на следующих аккаунтах ({len(arro)}):\n')
+
+                    bot.pagination[user_id] = arro
+                    bot.page[user_id] = 10
                     bot.draw_page(arro, 0, 10, message.from_user.id)
 
 
