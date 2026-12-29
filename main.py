@@ -2067,10 +2067,12 @@ class Bot:
 
     def draw_page(self, arro, start, dlen, user):
         ind = 0
+        skp=0
+        skpt=""
         if len(arro) < start:
             bot.my_bot.send_message(user, "--- Это всё! ---")
             return
-        
+
         arro2 = arro[start:]
         time.sleep(0.8)
         if dlen == 23:
@@ -2079,6 +2081,9 @@ class Bot:
         for a in arro2:
             ind += 1
             if ind > dlen:
+                if skp>0:
+                    txt=f"Пропущено аккаунтов по которым нет информации в базе: {skp}\n{skpt}"
+                    bot.my_bot.send_message(user, txt)
                 sts = f"Найдено еще {len(arro2)-dlen} аккаунтов. Продолжить?"
                 markupin = types.InlineKeyboardMarkup()
                 markupin.add(types.InlineKeyboardButton('Продолжить', callback_data='pagisosi_'+str(user)))
@@ -2088,7 +2093,7 @@ class Bot:
                 self.page[str(user)] = start + dlen
                 bot.my_bot.send_message(user, sts, reply_markup=markupin)
                 break
-            
+
             try:
                 acc = bot.nintendo_cache[a[1]]
                 usage_counts = acc.get('api_usage_counts', {})
@@ -2100,26 +2105,44 @@ class Bot:
                 login = ""
                 b = "?"
                 c = "?"
+                last_login = '-'
+
+                # Сначала ищем в локальной базе
                 for accn in self.accs:
                     if acc["Почта"] == self.accs[accn]["Почта"]:
                         login = accn
                         break
+
                 if login:
                     ams_acc = self.ams.get_account_id_by_email(acc["Почта"])
                     if ams_acc:
                         b = ams_acc.get('logins30d', "?")
                         c = ams_acc.get('loginsTotal', "?")
                         last_login = ams_acc.get('lastLogins', '-')
+                else:
+                    # 🔥 Fallback: ищем во внешней базе AMS по почте
+                    try:
+                        ams_acc = self.ams.get_account_id_by_email(acc["Почта"])
+                        if ams_acc and ams_acc.get("ok"):
+                            b = ams_acc.get('logins30d', "?")
+                            c = ams_acc.get('loginsTotal', "?")
+                            last_login = ams_acc.get('lastLogins', '-')
+                            # Помечаем что нашли во внешней базе
+                            login = f"[AMS] {acc['Почта']}"
+                        else:
+                            bot.my_bot.send_message(for_reports, f"AMS fallback: не найден {acc['Почта']}")
+                    except Exception as e:
+                        bot.my_bot.send_message(for_reports, f"AMS fallback error {acc['Почта']}: {e}")
                 #####
-                
+
                 txt2 = f'{login} - {acc["Почта"]} ({b}/{c})\n\n' + a[0]
-                
+
                 txt2 += bot.check_date(acc['Дополнительно'].lower())
 
                 if 'основа' in acc['Дополнительно'].lower():
                     txt2 = '⚠️ ' + txt2
 
-                
+
                 if login and b!="?":
                     markupin = types.InlineKeyboardMarkup()
                     markupin.add(types.InlineKeyboardButton('Инфо', callback_data='info_'+login+str('_')+str(user)))
@@ -2128,11 +2151,16 @@ class Bot:
                         time.sleep(random.randint(3, 8)/10)
 
                 else:
-                    bot.my_bot.send_message(for_reports, f"{login} {ams_acc}\n{txt2}")
+                    bot.my_bot.send_message(for_reports, f"Скип пустого {login} {ams_acc} {acc}\n{txt2}")
+                    skp+=1
+                    skpt+=f"{acc["Почта"]}\n"
             except Exception as e:
-                bot.my_bot.send_message(for_reports, traceback.format_exc())
+                bot.my_bot.send_message(for_reports,f"Скип с ошибкой {traceback.format_exc()}")
                 bot.imt(user, str(traceback.format_exc()))
         if ind <= dlen:
+            if skp>0:
+                txt=f"Пропущено аккаунтов по которым нет информации в базе: {skp}\n{skpt}"
+                bot.my_bot.send_message(user, txt)
             bot.my_bot.send_message(user, "--- Это всё! ---")
 
     def search_nintendo_accounts(self, game_query, only_prem=False, is_deleted=False, max_games=-1):
