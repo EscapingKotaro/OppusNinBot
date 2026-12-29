@@ -2153,7 +2153,7 @@ class Bot:
                 else:
                     bot.my_bot.send_message(for_reports, f"Скип пустого {login} {ams_acc} {acc}\n{txt2}")
                     skp+=1
-                    skpt+=f"{acc["Почта"]}\n"
+                    skpt+=f"{acc['Почта']}\n"
             except Exception as e:
                 bot.my_bot.send_message(for_reports,f"Скип с ошибкой {traceback.format_exc()}")
                 bot.imt(user, str(traceback.format_exc()))
